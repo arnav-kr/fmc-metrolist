@@ -300,15 +300,9 @@ pub fn leave(b: &mut Batch, s: &Screen) -> Result<(), LvError> {
     if s.page != ROOT {
         b.del(s.page)?;
     }
-    for o in [
-        s.status,
-        s.back_btn,
-        if s.kind == Kind::Home {
-            s.rows[3]
-        } else {
-            ROOT
-        },
-    ] {
+    // Home owns both header buttons through its scrolling page.
+    let back = if s.kind == Kind::Home { ROOT } else { s.back_btn };
+    for o in [s.status, back] {
         if o != ROOT {
             let _ = b.del(o);
         }
@@ -718,30 +712,35 @@ fn focus_row(
     list_fill(b, row, false)?;
     b.size(row, 360, 96)?;
     b.style(row, Prop::Radius, 0, 48)?;
+    row_labels(b, row, name, detail, TEXT_X).map(|artist| (row, artist))
+}
+
+fn row_labels(b: &mut Batch, row: Obj, name: &str, detail: &str, x: i16) -> Result<Obj, LvError> {
+    let width = TEXT_W - i32::from(x - TEXT_X);
     let t = b.create(Class::Label, row)?;
-    b.size(t, TEXT_W, if detail.is_empty() { 44 } else { 40 })?;
+    b.size(t, width, if detail.is_empty() { 44 } else { 40 })?;
     b.long_mode(t, LongMode::Scroll)?;
     b.text(t, name)?;
     b.align(
         t,
         Align::LeftMid,
-        TEXT_X,
+        x,
         if detail.is_empty() { 6 } else { -12 },
     )?;
     b.flags(t, &[], &[Flag::Clickable, Flag::Scrollable])?;
     let mut artist = ROOT;
     if !detail.is_empty() {
         let d = b.create(Class::Label, row)?;
-        b.size(d, TEXT_W, 30)?;
+        b.size(d, width, 30)?;
         b.long_mode(d, LongMode::Scroll)?;
         b.style(d, Prop::TextFont, 0, F24 as i32)?;
         b.style(d, Prop::TextColor, 0, muted())?;
         b.text(d, detail)?;
-        b.align(d, Align::LeftMid, TEXT_X, 23)?;
+        b.align(d, Align::LeftMid, x, 23)?;
         b.flags(d, &[], &[Flag::Clickable, Flag::Scrollable])?;
         artist = d;
     }
-    Ok((row, artist))
+    Ok(artist)
 }
 
 static PALETTE: Mask = Mask {
@@ -751,23 +750,55 @@ static PALETTE: Mask = Mask {
 };
 pub fn home(b: &mut Batch, flush: Flush) -> Result<Screen, LvError> {
     room(b, flush)?;
+    // Focus uses the viewport midpoint. Keep the full dial for the curved
+    // scrollbar and include the header in the first row's leading space.
+    const ROW: i32 = 96;
+    const HEADER: i32 = 128;
+    const EDGE: i32 = (SCREEN - ROW) / 2;
     let page = list_page(b)?;
+    b.style(page, Prop::PadTop, 0, EDGE - HEADER - stock::ROW_GAP)?;
+    b.style(page, Prop::PadBottom, 0, EDGE)?;
+    room(b, flush)?;
+    let header = stock::card(b, page, HEADER)?;
+    b.style(header, Prop::BgOpa, 0, 0)?;
+    b.flags(header, &[], &[Flag::Clickable, Flag::Scrollable])?;
+    centred(b, header, -8, 180, 46, "Metrolist", highlight(), Some(F36))?;
+    let back = round_btn(b, header, BACK_SIZE, -117, -15, card_fill(), 255)?;
+    symbol(b, flush, back, 0, 0)?;
+    room(b, flush)?;
+    let style = round_btn(b, header, BACK_SIZE, 117, -15, card_fill(), 255)?;
+    icon(b, flush, style, &PALETTE, 0, 0)?;
     let mut s = Screen {
         kind: Kind::Home,
         page,
+        back_btn: back,
         ..EMPTY
     };
-    heading(b, flush, page, "Metrolist")?;
-    for (i, name) in ["Now playing", "Search", "Library"].iter().enumerate() {
+    let entries = [
+        ("Now playing", "Playback and queue"),
+        ("Search", "Find a song"),
+        ("Library", "Playlists and albums"),
+    ];
+    for (i, (name, detail)) in entries.into_iter().enumerate() {
         room(b, flush)?;
-        let row = stock::focus_card(b, page, 82)?;
+        let row = stock::focus_card(b, page, ROW)?;
         list_fill(b, row, false)?;
-        b.size(row, 360, 82)?;
-        b.style(row, Prop::Radius, 0, 41)?;
-        let glyph = icon(
+        // The loader marks the row nearest the centre as checked.
+        b.style(row, Prop::BgOpa, 0, 0)?;
+        b.style(row, Prop::BgOpa, CHECKED, 255)?;
+        b.style(row, Prop::BgOpa, stock::PRESSED, 255)?;
+        let badge = b.create(Class::Obj, row)?;
+        b.size(badge, 52, 52)?;
+        b.align(badge, Align::LeftMid, 18, 0)?;
+        b.style(badge, Prop::Radius, 0, CIRCLE)?;
+        b.style(badge, Prop::BorderWidth, 0, 0)?;
+        b.style(badge, Prop::BgColor, 0, card_fill())?;
+        b.style(badge, Prop::BgOpa, 0, 255)?;
+        b.flags(badge, &[], &[Flag::Clickable, Flag::Scrollable])?;
+        icon(
             b,
             flush,
-            row,
+            badge,
             &Mask {
                 w: 24,
                 start: 576 * (i + 1),
@@ -776,18 +807,21 @@ pub fn home(b: &mut Batch, flush: Flush) -> Result<Screen, LvError> {
             0,
             0,
         )?;
-        b.align(glyph, Align::LeftMid, 30, 0)?;
-        let label = b.create(Class::Label, row)?;
-        b.text(label, name)?;
-        b.align(label, Align::LeftMid, 76, 0)?;
-        b.flags(label, &[], &[Flag::Clickable, Flag::Scrollable])?;
+        room(b, flush)?;
+        row_labels(b, row, name, detail, 84)?;
         s.rows[i] = row;
         s.row_count += 1;
     }
-    s.back_btn = back_button(b, flush)?;
-    room(b, flush)?;
-    let style = round_btn(b, ROOT, BACK_SIZE, 117, -150, card_fill(), 255)?;
-    icon(b, flush, style, &PALETTE, 0, 0)?;
+    // The stock clock is drawn above the app. Mask only its top cap,
+    // leaving the curved scroll indicator and the header controls clear.
+    let cap = b.create(Class::Obj, ROOT)?;
+    b.size(cap, 280, 34)?;
+    b.align(cap, Align::TopMid, 0, 0)?;
+    b.style(cap, Prop::Radius, 0, 0)?;
+    b.style(cap, Prop::BorderWidth, 0, 0)?;
+    opaque(b, cap)?;
+    b.flags(cap, &[], &[Flag::Clickable, Flag::Scrollable])?;
+    s.status = cap;
     s.rows[3] = style;
     s.row_count = 4;
     Ok(s)

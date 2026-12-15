@@ -10,9 +10,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -44,7 +44,11 @@ internal class WatchStream(
     @Volatile
     private var generation = 0
 
-    private data class Block(val epoch: Int, val sequence: Int, val bytes: ByteArray)
+    private data class Block(
+        val epoch: Int,
+        val sequence: Int,
+        val bytes: ByteArray,
+    )
 
     /**
      * 0..=1, from the watch's crown. The watch applies it to its own samples (squared, so its steps sound even);
@@ -130,53 +134,55 @@ internal class WatchStream(
             }
     }
 
-    private suspend fun run() = coroutineScope {
-        val queue = Channel<Block>(MAX_QUEUED)
-        var opened = -1
-        val producer = launch { capture(queue) }
-        try {
-            openSpeaker()
-            var pending: Block? = null
-            while (isActive) {
-                idle = true
-                val block = pending ?: kotlinx.coroutines.withTimeoutOrNull(4_000L) { queue.receive() }
-                    ?: error("No decoded audio for four seconds")
-                pending = null
-                idle = false
-                if (block.epoch != WatchAudioTap.epoch) continue
-                // The first decoder format change is not a seek. Reopening here
-                // would close the speaker we just started, before its first sample.
-                if (opened == -1) opened = block.epoch
-                if (opened != block.epoch) {
-                    // Opening resets both the speaker queue and sequence counter after a seek.
-                    caughtUp = false
-                    sent = 0
-                    onBuffering(true)
-                    openSpeaker()
-                    opened = block.epoch
+    private suspend fun run() =
+        coroutineScope {
+            val queue = Channel<Block>(MAX_QUEUED)
+            var opened = -1
+            val producer = launch { capture(queue) }
+            try {
+                openSpeaker()
+                var pending: Block? = null
+                while (isActive) {
+                    idle = true
+                    val block =
+                        pending ?: kotlinx.coroutines.withTimeoutOrNull(4_000L) { queue.receive() }
+                            ?: error("No decoded audio for four seconds")
+                    pending = null
+                    idle = false
+                    if (block.epoch != WatchAudioTap.epoch) continue
+                    // The first decoder format change is not a seek. Reopening here
+                    // would close the speaker we just started, before its first sample.
+                    if (opened == -1) opened = block.epoch
+                    if (opened != block.epoch) {
+                        // Opening resets both the speaker queue and sequence counter after a seek.
+                        caughtUp = false
+                        sent = 0
+                        onBuffering(true)
+                        openSpeaker()
+                        opened = block.epoch
+                    }
+                    if (block.bytes.isEmpty() || block.epoch != WatchAudioTap.epoch) continue
+                    // Only overlap acknowledgements when behind. The channel enqueues synchronously
+                    // before suspending, so both writes start in sequence, even on different dispatchers.
+                    val next = queue.tryReceive().getOrNull()
+                    val primed = buffered()
+                    caughtUp = next == null
+                    if (next != null && next.epoch == opened && next.bytes.isNotEmpty()) {
+                        val first = async(start = CoroutineStart.UNDISPATCHED) { transmit(block) }
+                        val second = async(start = CoroutineStart.UNDISPATCHED) { transmit(next) }
+                        if (first.await()) sent++
+                        if (second.await()) sent++
+                    } else {
+                        pending = next
+                        if (transmit(block)) sent++
+                    }
+                    if (!primed && buffered()) onBuffering(false)
                 }
-                if (block.bytes.isEmpty() || block.epoch != WatchAudioTap.epoch) continue
-                // Only overlap acknowledgements when behind. The channel enqueues synchronously
-                // before suspending, so both writes start in sequence, even on different dispatchers.
-                val next = queue.tryReceive().getOrNull()
-                val primed = buffered()
-                caughtUp = next == null
-                if (next != null && next.epoch == opened && next.bytes.isNotEmpty()) {
-                    val first = async(start = CoroutineStart.UNDISPATCHED) { transmit(block) }
-                    val second = async(start = CoroutineStart.UNDISPATCHED) { transmit(next) }
-                    if (first.await()) sent++
-                    if (second.await()) sent++
-                } else {
-                    pending = next
-                    if (transmit(block)) sent++
-                }
-                if (!primed && buffered()) onBuffering(false)
+            } finally {
+                producer.cancel()
+                queue.cancel()
             }
-        } finally {
-            producer.cancel()
-            queue.cancel()
         }
-    }
 
     private suspend fun transmit(block: Block): Boolean {
         if (block.epoch != WatchAudioTap.epoch) return false
@@ -252,11 +258,12 @@ internal class WatchStream(
 
     // Drain pending writes before the stop command, including a cancelled seek.
     suspend fun stopAndJoin() {
-        val previous = synchronized(this) {
-            val active = job
-            stop()
-            active
-        }
+        val previous =
+            synchronized(this) {
+                val active = job
+                stop()
+                active
+            }
         previous?.join()
     }
 

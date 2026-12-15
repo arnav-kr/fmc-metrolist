@@ -33,10 +33,12 @@ internal object WatchSettings {
     }
 
     // A preference belongs to a paired watch. Android owns local and cast routes.
-    fun prefersWatch(context: Context): Boolean =
-        address(context)?.let { prefs(context).getBoolean("speaker:$it", false) } ?: false
+    fun prefersWatch(context: Context): Boolean = address(context)?.let { prefs(context).getBoolean("speaker:$it", false) } ?: false
 
-    fun rememberWatch(context: Context, selected: Boolean) {
+    fun rememberWatch(
+        context: Context,
+        selected: Boolean,
+    ) {
         val address = address(context) ?: return
         prefs(context).edit().putBoolean("speaker:$address", selected).apply()
     }

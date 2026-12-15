@@ -49,11 +49,12 @@ internal object WatchAudioTap {
     var epoch = 0
         private set
 
-    fun flush() = synchronized(lock) {
-        read = 0
-        size = 0
-        epoch++
-    }
+    fun flush() =
+        synchronized(lock) {
+            read = 0
+            size = 0
+            epoch++
+        }
 
     fun configure(
         rate: Int,
@@ -107,7 +108,10 @@ internal object WatchAudioTap {
     }
 
     /** Copies up to `dest.size` samples out, oldest first; returns how many. */
-    fun read(dest: ShortArray, expectedEpoch: Int = epoch): Int {
+    fun read(
+        dest: ShortArray,
+        expectedEpoch: Int = epoch,
+    ): Int {
         synchronized(lock) {
             if (epoch != expectedEpoch || size == 0) return 0
             var n = minOf(dest.size, size)
@@ -133,7 +137,9 @@ internal object WatchAudioTap {
 
 /** Media3's tee: the player's last PCM stage before the sink, read and passed through untouched. */
 @OptIn(UnstableApi::class)
-internal class WatchTeeAudioProcessor(private val active: () -> Boolean) : BaseAudioProcessor() {
+internal class WatchTeeAudioProcessor(
+    private val active: () -> Boolean,
+) : BaseAudioProcessor() {
     private var scratch = ShortArray(0)
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -212,9 +218,11 @@ internal class WatchOutputs(
         watching: Boolean,
     ): List<WatchOutput> {
         val rows = ArrayList<WatchOutput>(WatchProtocol.MAX_OUTPUTS)
-        val phoneName = runCatching {
-            android.provider.Settings.Global.getString(context.contentResolver, "device_name")
-        }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: Build.MODEL
+        val phoneName =
+            runCatching {
+                android.provider.Settings.Global
+                    .getString(context.contentResolver, "device_name")
+            }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: Build.MODEL
         rows += WatchOutput(ID_PHONE, WatchProtocol.OUT_PHONE, phoneName, 0x5AEB, speaker())
         audioDevices().forEachIndexed { index, device ->
             if (rows.size < WatchProtocol.MAX_OUTPUTS - 2) {
@@ -252,11 +260,13 @@ internal class WatchOutputs(
      * the speaker and only the player's own preferred device can move the sound off the headset.
      */
     fun speaker(): AudioDeviceInfo? =
-        audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        audio
+            .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
 
     private fun audioDevices(): List<AudioDeviceInfo> =
-        audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        audio
+            .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             .filter { it.type in EARPHONE_TYPES }
             .sortedBy { it.id }
 
@@ -284,7 +294,13 @@ internal class WatchOutputs(
     private fun deviceName(device: AudioDeviceInfo): String {
         // A Bluetooth name needs BLUETOOTH_CONNECT: without it the getter throws, and one row without a name must not
         // cost the watch the whole list.
-        val name = runCatching { device.productName?.toString()?.trim().orEmpty() }.getOrNull().orEmpty()
+        val name =
+            runCatching {
+                device.productName
+                    ?.toString()
+                    ?.trim()
+                    .orEmpty()
+            }.getOrNull().orEmpty()
         if (name.isNotEmpty()) return name
         return when (device.type) {
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth"
@@ -293,5 +309,4 @@ internal class WatchOutputs(
             else -> "Headphones"
         }
     }
-
 }

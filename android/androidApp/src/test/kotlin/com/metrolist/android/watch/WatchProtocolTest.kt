@@ -380,6 +380,7 @@ class WatchProtocolTest {
         assertEquals(0x001F, WatchProtocol.rgb565(0x0000FF))
         assertEquals(0xFFFF, WatchProtocol.rgb565(0xFFFFFF))
     }
+
     @Test
     fun playerThemeUsesReservedRowAndLittleEndianColors() {
         org.junit.Assert.assertArrayEquals(

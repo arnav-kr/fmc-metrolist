@@ -5,10 +5,7 @@ YouTube Music client: it owns the account and the sign-in, the downloads, the li
 a node to browse and an item to play, and shows what the phone reports. The watch never stores an account token,
 cookie, track URL or file.
 
-The fork is [MetrolistGroup/Metrolist](https://github.com/MetrolistGroup/Metrolist) plus a **Settings → Watch** switch
-and the module described here. Nothing else about the app changes. Metrolist is Kotlin Multiplatform: the BLE link is
-Android-only, so it lives in `androidApp`; the node mapping is plain data and can live in `shared` if desktop and iOS
-want it later.
+The Android integration adds **Settings → Watch** and an output picker to [Metrolist](https://github.com/MetrolistGroup/Metrolist). The Bluetooth service runs in Android. Other platforms use the default player controls.
 
 ## Connection model
 
@@ -19,9 +16,7 @@ want it later.
    `02F00000-…-FFE2`, write `AT GETSECRET` to the shell `77D4FF01-…`, then seal every frame with `K`. No bind, no
    "Paired" popup, Nothing X keeps working.
 3. Treat `K` as a password: memory only, cleared when the GATT session closes, never logged or exported.
-4. Register with one `PING` (`0x90A7`). App messages then arrive as `0xB0A6` events without polling; `send` writes
-   go out as `MSG` (`0x90A5`) with slot `0xFF` (whatever app runs). An `EVENT` plaintext is **not** the app message:
-   it is `seq: u8 | slot: u8 | data` (`abi-1.1.md`, "Data channel"), so strip the first two bytes before parsing `M1`.
+4. Register with a `PING` (`0x90A7`). Send `MSG` frames to the verified Metrolist slot. Decode each `EVENT` as `seq: u8 | slot: u8 | data` before parsing `M1`. While the link is active, the phone checks the slot and pause flags every 250 ms with the app open or every second during discovery. It skips these checks during installs and while audio packets are flowing.
 5. Reconnect with backoff after BLE errors; Android needs a connected-device foreground service so the link survives
    the app being backgrounded. Re-send the full state after every reconnect.
 6. If the watch never answers, show a compatibility note (patched firmware with the channel key, App Loader of
@@ -277,9 +272,7 @@ URLs on the phone.
 
 ## Release gates
 
-- Firmware: channel key `K` needs the patched stub and a loader from 2026-11-13 or later; `own_back`, the LVGL app and
-  its pages need the loader the app names in `store.md`: **2026-11-27**, `loader-2026-11-27-2018e1a.wp2app`, built from
-  cmf-watch-sdk `2018e1a` and still listed under Experimental in FMC.
+- The watch needs patched firmware with the app channel. The bundled loader from 2026-11-30 provides the speaker API. The SDK build pin is separate. Loaders without the optional memory API use the built-in audio queue.
 - Android: Nothing X + the fork at the same time on each supported vendor/version (no new pairing popup, both keep
   notifications, the channel survives screen-off and a service restart).
 - Watch: `make test APP=metrolist`, `make build APP=metrolist`, `make check`, then the emulator or a real watch

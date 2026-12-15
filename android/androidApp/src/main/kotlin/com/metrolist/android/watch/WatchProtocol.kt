@@ -154,45 +154,74 @@ internal object WatchProtocol {
 
     /** What the watch asked for. */
     internal sealed interface Command {
-        data class Artwork(val enabled: Boolean, val blur: Boolean = false) : Command
+        data class Artwork(
+            val enabled: Boolean,
+            val blur: Boolean = false,
+        ) : Command
+
         data object Hello : Command
+
         data object AppOpened : Command
-        data class SetPlaying(val playing: Boolean) : Command
 
-        data class Browse(val node: Int) : Command
+        data class SetPlaying(
+            val playing: Boolean,
+        ) : Command
 
-        data class Play(val node: Int, val index: Int) : Command
+        data class Browse(
+            val node: Int,
+        ) : Command
 
-        data class Transport(val command: Int) : Command
+        data class Play(
+            val node: Int,
+            val index: Int,
+        ) : Command
 
-        data class Like(val on: Boolean) : Command
+        data class Transport(
+            val command: Int,
+        ) : Command
 
-        data class Volume(val level: Int) : Command
+        data class Like(
+            val on: Boolean,
+        ) : Command
+
+        data class Volume(
+            val level: Int,
+        ) : Command
 
         /** The controller's queue page: send the current queue. */
         data object Queue : Command
 
         /** Play queue entry `index` of the queue the phone already has. */
-        data class QueuePlay(val index: Int) : Command
+        data class QueuePlay(
+            val index: Int,
+        ) : Command
 
         /** Search the library: answer with the best matches as list frames for [SEARCH_NODE]. */
-        data class Search(val query: String) : Command
+        data class Search(
+            val query: String,
+        ) : Command
 
         /** The devices page opened: send the outputs. */
         data object Outputs : Command
 
         data object RecoverSpeaker : Command
 
-        data class Seek(val percent: Int) : Command
+        data class Seek(
+            val percent: Int,
+        ) : Command
 
         /** Play on output `id` (an `O` id). */
-        data class SelectOutput(val id: Int) : Command
+        data class SelectOutput(
+            val id: Int,
+        ) : Command
 
         /** The watch opened its speaker and wants blocks. */
         data object Ready : Command
 
         /** The watch's own volume, 0..=100, while it plays the stream. */
-        data class WatchVolume(val level: Int) : Command
+        data class WatchVolume(
+            val level: Int,
+        ) : Command
 
         /** The app left: stop sending to its speaker. */
         data object StreamLeave : Command
@@ -210,22 +239,37 @@ internal object WatchProtocol {
             val c =
                 when (ch) {
                     '\u2018', '\u2019', '\u201A', '\u2032' -> '\''
+
                     '\u201C', '\u201D', '\u201E', '\u2033' -> '"'
+
                     '\u2013', '\u2014', '\u2010', '\u2011', '\u2212' -> '-'
+
                     '\u00D7' -> 'x'
+
                     // Unusual spaces are still spaces: they only become 0x20, never a missing word break.
                     '\u00A0', '\u2007', '\u2009', '\u200A', '\u202F' -> ' '
+
                     else -> ch
                 }
             when {
-                c.code in 0x20..0x7E -> out.append(c)
+                c.code in 0x20..0x7E -> {
+                    out.append(c)
+                }
+
                 // One glyph the watch has no character for, but three dots read the same.
-                ch == '\u2026' -> out.append("...")
+                ch == '\u2026' -> {
+                    out.append("...")
+                }
+
                 else -> {}
             }
         }
         // Collapses the runs a dropped character can leave, and trims both ends.
-        return out.toString().split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+        return out
+            .toString()
+            .split(' ')
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
     }
 
     /**
@@ -251,7 +295,11 @@ internal object WatchProtocol {
 
     // Average a downsampled cover into four horizontal strips, top first.
     // Alpha is composited over black. No pixels leave the phone individually.
-    fun coverRows(pixels: IntArray, width: Int, height: Int): Long {
+    fun coverRows(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+    ): Long {
         require(width > 0 && height > 0 && pixels.size == width * height)
         var rows = 0L
         for (band in 0..3) {
@@ -276,7 +324,10 @@ internal object WatchProtocol {
 
     // Reuse the four RGB565 slots in the duration frame. Avoid spending the
     // whole gradient on near-identical shades of the dominant cover color.
-    fun gradientColors(swatches: List<Int>, tones: List<Int>): Long {
+    fun gradientColors(
+        swatches: List<Int>,
+        tones: List<Int>,
+    ): Long {
         val chosen = mutableListOf<Int>()
         for (color in swatches + tones) {
             if (chosen.size == 4) break
@@ -287,7 +338,10 @@ internal object WatchProtocol {
                         distance += d * d
                     }
                     distance < 48 * 48
-                }) chosen.add(color)
+                }
+            ) {
+                chosen.add(color)
+            }
         }
         return (0..3).fold(0L) { packed, i ->
             val color = chosen.getOrElse(i) { tones[i] }
@@ -308,7 +362,10 @@ internal object WatchProtocol {
         }
     }
 
-    fun duration(seconds: Int, cover: Long): ByteArray {
+    fun duration(
+        seconds: Int,
+        cover: Long,
+    ): ByteArray {
         val frame = byteArrayOf(77, 49, 84, seconds.toByte(), (seconds shr 8).toByte())
         return if (cover == 0L) frame else frame + ByteArray(8) { (cover ushr (8 * it)).toByte() }
     }
@@ -454,10 +511,11 @@ internal object WatchProtocol {
 
     // Sample at the centre of each 6 px cell. Separable Gaussian, sigma 3 px,
     // truncated at three sigma. The integer weights keep RGB sums within Int.
-    private val blurWeights = IntArray(18) { i ->
-        val d = i - 8.5
-        (128 * kotlin.math.exp(-d * d / 18.0) + 0.5).toInt()
-    }
+    private val blurWeights =
+        IntArray(18) { i ->
+            val d = i - 8.5
+            (128 * kotlin.math.exp(-d * d / 18.0) + 0.5).toInt()
+        }
 
     // Row 255 carries the whole soft background. Skip the four corners outside the dial.
     fun blurredCover(pixels: ByteArray): ByteArray {
@@ -466,30 +524,37 @@ internal object WatchProtocol {
         "M1Z".encodeToByteArray().copyInto(out)
         out[3] = -1
         var at = 4
-        for (y in 0..7) for (x in 0..7) {
-            if ((x == 0 || x == 7) && (y == 0 || y == 7)) continue
-            var red = 0
-            var green = 0
-            var blue = 0
-            var weight = 0
-            for (dy in -8..9) for (dx in -8..9) {
-                val i = ((y * 6 + 2 + dy).coerceIn(0, 47) * 48 + (x * 6 + 2 + dx).coerceIn(0, 47)) * 2
-                val c = pixels[i].u8() or (pixels[i + 1].u8() shl 8)
-                val w = blurWeights[dx + 8] * blurWeights[dy + 8]
-                red += (c shr 11) * w
-                green += ((c shr 5) and 63) * w
-                blue += (c and 31) * w
-                weight += w
+        for (y in 0..7) {
+            for (x in 0..7) {
+                if ((x == 0 || x == 7) && (y == 0 || y == 7)) continue
+                var red = 0
+                var green = 0
+                var blue = 0
+                var weight = 0
+                for (dy in -8..9) {
+                    for (dx in -8..9) {
+                        val i = ((y * 6 + 2 + dy).coerceIn(0, 47) * 48 + (x * 6 + 2 + dx).coerceIn(0, 47)) * 2
+                        val c = pixels[i].u8() or (pixels[i + 1].u8() shl 8)
+                        val w = blurWeights[dx + 8] * blurWeights[dy + 8]
+                        red += (c shr 11) * w
+                        green += ((c shr 5) and 63) * w
+                        blue += (c and 31) * w
+                        weight += w
+                    }
+                }
+                val rgb = ((red / weight) shl 11) or ((green / weight) shl 5) or (blue / weight)
+                out[at++] = rgb.toByte()
+                out[at++] = (rgb shr 8).toByte()
             }
-            val rgb = ((red / weight) shl 11) or ((green / weight) shl 5) or (blue / weight)
-            out[at++] = rgb.toByte()
-            out[at++] = (rgb shr 8).toByte()
         }
         return out
     }
 
     // One independently indexed 48-pixel RGB565 row per message.
-    fun thumbnailRow(pixels: ByteArray, row: Int): ByteArray {
+    fun thumbnailRow(
+        pixels: ByteArray,
+        row: Int,
+    ): ByteArray {
         require(pixels.size == 48 * 96 && row in 0..47)
         return byteArrayOf(MAGIC_A, MAGIC_B, 'Z'.code.toByte(), row.toByte()) +
             pixels.copyOfRange(row * 96, (row + 1) * 96)
@@ -548,8 +613,7 @@ internal object WatchProtocol {
         return out
     }
 
-    fun audioVolume(percent: Int): ByteArray =
-        byteArrayOf(MAGIC_A, MAGIC_B, STREAM_VOLUME, percent.coerceIn(0, 100).toByte())
+    fun audioVolume(percent: Int): ByteArray = byteArrayOf(MAGIC_A, MAGIC_B, STREAM_VOLUME, percent.coerceIn(0, 100).toByte())
 
     fun audioStop(): ByteArray = byteArrayOf(MAGIC_A, MAGIC_B, STREAM_STOP)
 
@@ -564,41 +628,87 @@ internal object WatchProtocol {
         if (message.size < 3 || message.size > MAX_MESSAGE) return null
         if (message[0] != MAGIC_A || message[1] != MAGIC_B) return null
         return when (message[2]) {
-            'Y'.code.toByte() -> if (message.size == 4 && message[3].u8() <= 2) Command.Artwork(message[3].u8() != 0, message[3].u8() == 2) else null
-            '!'.code.toByte() -> if (message.size == 3) Command.AppOpened else null
-            '='.code.toByte() -> if (message.size == 4 && message[3].u8() <= 1) Command.SetPlaying(message[3].u8() == 1) else null
-            HELLO -> if (message.size == 3) Command.Hello else null
-            BROWSE -> if (message.size == 4) Command.Browse(message[3].u8()) else null
-            PLAY -> if (message.size == 5) Command.Play(message[3].u8(), message[4].u8()) else null
-            TRANSPORT ->
+            'Y'.code.toByte() -> {
+                if (message.size != 4) return null
+                val mode = message[3].u8()
+                if (mode <= 2) Command.Artwork(mode != 0, mode == 2) else null
+            }
+
+            '!'.code.toByte() -> {
+                if (message.size == 3) Command.AppOpened else null
+            }
+
+            '='.code.toByte() -> {
+                if (message.size == 4 && message[3].u8() <= 1) Command.SetPlaying(message[3].u8() == 1) else null
+            }
+
+            HELLO -> {
+                if (message.size == 3) Command.Hello else null
+            }
+
+            BROWSE -> {
+                if (message.size == 4) Command.Browse(message[3].u8()) else null
+            }
+
+            PLAY -> {
+                if (message.size == 5) Command.Play(message[3].u8(), message[4].u8()) else null
+            }
+
+            TRANSPORT -> {
                 if (message.size == 4 && message[3].u8() in CMD_TOGGLE..CMD_PREV) {
                     Command.Transport(message[3].u8())
                 } else {
                     null
                 }
+            }
 
-            LIKE -> if (message.size == 4 && message[3].u8() <= 1) Command.Like(message[3].u8() == 1) else null
-            VOLUME -> if (message.size == 4 && message[3].u8() <= 100) Command.Volume(message[3].u8()) else null
-            QUEUE_REQ -> if (message.size == 3) Command.Queue else null
-            QUEUE_PLAY ->
+            LIKE -> {
+                if (message.size == 4 && message[3].u8() <= 1) Command.Like(message[3].u8() == 1) else null
+            }
+
+            VOLUME -> {
+                if (message.size == 4 && message[3].u8() <= 100) Command.Volume(message[3].u8()) else null
+            }
+
+            QUEUE_REQ -> {
+                if (message.size == 3) Command.Queue else null
+            }
+
+            QUEUE_PLAY -> {
                 if (message.size == 4 && message[3].u8() < MAX_ITEMS) {
                     Command.QueuePlay(message[3].u8())
                 } else {
                     null
                 }
+            }
 
-            'r'.code.toByte() -> if (message.size == 3) Command.RecoverSpeaker else null
-            'k'.code.toByte() -> if (message.size == 4 && message[3].u8() <= 100) Command.Seek(message[3].u8()) else null
-            OUTPUTS_REQ ->
+            'r'.code.toByte() -> {
+                if (message.size == 3) Command.RecoverSpeaker else null
+            }
+
+            'k'.code.toByte() -> {
+                if (message.size == 4 && message[3].u8() <= 100) Command.Seek(message[3].u8()) else null
+            }
+
+            OUTPUTS_REQ -> {
                 when (message.size) {
                     3 -> Command.Outputs
                     4 -> Command.SelectOutput(message[3].u8())
                     else -> null
                 }
+            }
 
-            READY -> if (message.size == 3) Command.Ready else null
-            WATCH_VOLUME -> if (message.size == 4 && message[3].u8() <= 100) Command.WatchVolume(message[3].u8()) else null
-            STREAM_LEAVE -> if (message.size == 3) Command.StreamLeave else null
+            READY -> {
+                if (message.size == 3) Command.Ready else null
+            }
+
+            WATCH_VOLUME -> {
+                if (message.size == 4 && message[3].u8() <= 100) Command.WatchVolume(message[3].u8()) else null
+            }
+
+            STREAM_LEAVE -> {
+                if (message.size == 3) Command.StreamLeave else null
+            }
 
             SEARCH -> {
                 // `f len query`: the length has to match the frame exactly, and an empty query is not a search.
@@ -610,7 +720,9 @@ internal object WatchProtocol {
                 }
             }
 
-            else -> null
+            else -> {
+                null
+            }
         }
     }
 

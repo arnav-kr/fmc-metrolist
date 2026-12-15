@@ -199,7 +199,9 @@ internal class WatchChannel(
                         }
                     }
 
-                    SHELL_N -> shell.trySend(value)
+                    SHELL_N -> {
+                        shell.trySend(value)
+                    }
                 }
             }
 
@@ -308,9 +310,16 @@ internal class WatchChannel(
         subscribe(CMD_N)
         subscribe(SHELL_N)
         val reply = at("AT GETSECRET")
-        val match = Regex("GETSECRET:([0-9A-Fa-f]{32})").find(reply)
-            ?: error("No channel key: the firmware needs the patched stub with K")
-        key = ByteArray(16) { match.groupValues[1].substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+        val match =
+            Regex("GETSECRET:([0-9A-Fa-f]{32})").find(reply)
+                ?: error("No channel key: the firmware needs the patched stub with K")
+        key =
+            ByteArray(16) {
+                match.groupValues[1]
+                    .substring(it * 2, it * 2 + 2)
+                    .toInt(16)
+                    .toByte()
+            }
         connected = true
         statusJob = linkScope.launch { demux() }
         pumpJob = linkScope.launch { pump() }
@@ -359,7 +368,10 @@ internal class WatchChannel(
     }
 
     /** One generic firmware-channel exchange, used by the bundled app installer. */
-    suspend fun call(opcode: Int, payload: ByteArray): ByteArray? = request(opcode, payload)
+    suspend fun call(
+        opcode: Int,
+        payload: ByteArray,
+    ): ByteArray? = request(opcode, payload)
 
     /** The negotiated MTU; the installer needs room for a sealed 128-byte DATA frame. */
     fun mtuBytes(): Int = mtu
@@ -415,7 +427,10 @@ internal class WatchChannel(
     }
 
     /** One `MSG` frame on the wire, and the status the stub answered it with. */
-    private suspend fun deliver(data: ByteArray, slot: Int): Int {
+    private suspend fun deliver(
+        data: ByteArray,
+        slot: Int,
+    ): Int {
         require(data.size in 1..WatchProtocol.MAX_MESSAGE) { "a watch message is 1..128 bytes" }
         val k = key ?: return -1
         val sealed = FirmwareChannel.frame(FirmwareChannel.MSG, byteArrayOf(slot.toByte()) + data, k)

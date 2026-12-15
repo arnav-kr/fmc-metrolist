@@ -403,6 +403,7 @@ class ExoPlaybackPlayer(
     private val pendingVolumeLogs = mutableMapOf<Player, Job>()
     private val systemAudioEffects = SystemAudioEffects(this.context)
     private var sharedAudioSessionId = Util.generateAudioSessionIdV21(this.context)
+
     @Volatile
     private var exo: ExoPlayer = createPlayer()
     private val _playbackState = MutableStateFlow(exo.playbackState)
@@ -425,6 +426,7 @@ class ExoPlaybackPlayer(
         watchOutput = enabled
         applyPlaybackGains()
     }
+
     private var outputRecoveryState = AudioOutputRecoveryState()
     private val a2dpMonitor = BluetoothA2dpMonitor(this.context) { maybeRecoverAudioOutput(a2dpStateChanged = true) }
 
@@ -441,7 +443,8 @@ class ExoPlaybackPlayer(
                 context,
                 normalization,
                 // The watch's speaker, when it is the output: a tee that copies the player's PCM (`WatchSpeaker.kt`).
-                com.metrolist.android.watch.WatchTeeAudioProcessor { createdPlayer === exo },
+                com.metrolist.android.watch
+                    .WatchTeeAudioProcessor { createdPlayer === exo },
                 onAudioOutputEvent = { event, details ->
                     scope.launch {
                         recordPlaybackState(
@@ -1551,8 +1554,7 @@ class ExoPlaybackPlayer(
     }
 
     /** The AudioTrack's own routed device first: the cached signal is up to a second old and outlives its track. */
-    private fun routedDeviceId(): Int? =
-        DiagnosticAudioOutput.routedDeviceId() ?: routedAudioDeviceId ?: preferredAudioDevice?.id
+    private fun routedDeviceId(): Int? = DiagnosticAudioOutput.routedDeviceId() ?: routedAudioDeviceId ?: preferredAudioDevice?.id
 
     override fun outputDeviceId(): Int? = routedDeviceId()
 

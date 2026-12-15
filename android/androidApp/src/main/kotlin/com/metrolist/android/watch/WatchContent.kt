@@ -8,28 +8,28 @@ package com.metrolist.android.watch
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.util.Log
 import androidx.compose.ui.graphics.toArgb
-import com.metrolist.shared.utils.artworkColors
-import com.metrolist.android.ui.theme.PlayerColorExtractor
-import com.metrolist.shared.settings.Settings
-import com.metrolist.shared.ui.theme.selectArtworkSeedColor
-import com.metrolist.shared.ui.theme.themeColorScheme
 import coil3.ImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.metrolist.android.ui.theme.PlayerColorExtractor
 import com.metrolist.android.watch.WatchNodeBook.Entry
 import com.metrolist.android.watch.WatchNodeBook.Kind
 import com.metrolist.android.watch.WatchNodeBook.Node
 import com.metrolist.shared.api.YouTubeRepository
 import com.metrolist.shared.db.MusicDatabase
-import android.util.Log
 import com.metrolist.shared.db.entities.toSongItem
 import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.HomeSection
 import com.metrolist.shared.model.PlaylistItem
 import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.ui.theme.selectArtworkSeedColor
+import com.metrolist.shared.ui.theme.themeColorScheme
+import com.metrolist.shared.utils.artworkColors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -91,7 +91,9 @@ internal class WatchContent(
                     apiQuick,
                     runCatching { dao.quickPicks().first().map { it.toSongItem() } }.getOrDefault(emptyList()),
                     runCatching {
-                        dao.mostPlayedSongs(fromTimeStamp = 0L, limit = WatchProtocol.MAX_ITEMS).first()
+                        dao
+                            .mostPlayedSongs(fromTimeStamp = 0L, limit = WatchProtocol.MAX_ITEMS)
+                            .first()
                             .map { it.toSongItem() }
                     }.getOrDefault(emptyList()),
                     runCatching { dao.forgottenFavorites().first().map { it.toSongItem() } }.getOrDefault(emptyList()),
@@ -101,7 +103,9 @@ internal class WatchContent(
                     shelfSongs(feed, LISTEN_SHELF, "Listen again"),
                     runCatching {
                         val monthAgo = System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L
-                        dao.mostPlayedSongs(fromTimeStamp = monthAgo, limit = WatchProtocol.MAX_ITEMS).first()
+                        dao
+                            .mostPlayedSongs(fromTimeStamp = monthAgo, limit = WatchProtocol.MAX_ITEMS)
+                            .first()
                             .map { it.toSongItem() }
                     }.getOrDefault(emptyList()),
                 ).take(WatchProtocol.MAX_ITEMS)
@@ -157,7 +161,7 @@ internal class WatchContent(
             val sectionNodes = ArrayList<Node>()
             val sectionKinds = HashMap<Int, Kind>()
             var dynamicId = DYNAMIC_FIRST
-                            for (section in feed) {
+            for (section in feed) {
                 if (rootEntries.size >= WatchProtocol.MAX_ROOT || dynamicId > WatchNodeBook.MAX_NODE) break
                 if (section.title in seenTitles) continue
                 val songs =
@@ -322,7 +326,9 @@ internal class WatchContent(
     private suspend fun exploreNode(): Pair<Node, List<Node>> {
         val page = runCatching { repository.getHomePageData(browseId = "FEmusic_moods_and_genres") }.getOrNull()
         val tiles =
-            page?.sections.orEmpty()
+            page
+                ?.sections
+                .orEmpty()
                 .flatMap { it.items }
                 .filterIsInstance<PlaylistItem>()
                 .distinctBy { it.id }
@@ -384,7 +390,8 @@ internal class WatchContent(
         browseId: String,
         title: String,
     ): List<SongItem> =
-        sections.orEmpty()
+        sections
+            .orEmpty()
             .filter { it.browseId?.startsWith(browseId) == true || it.title.equals(title, ignoreCase = true) }
             .flatMap { it.items.filterIsInstance<SongItem>() }
             .distinctBy { it.id }
@@ -427,27 +434,42 @@ internal class ArtworkColours(
         const val BUCKETS = 4096
     }
 
-    class Sample(val colour: Int, val rows: Long = 0L, val pixels: ByteArray? = null, val roles: List<Int> = emptyList())
+    class Sample(
+        val colour: Int,
+        val rows: Long = 0L,
+        val pixels: ByteArray? = null,
+        val roles: List<Int> = emptyList(),
+    )
 
     private val failedUntil = LinkedHashMap<String, Long>()
     private val cache = LinkedHashMap<String, Sample>()
     private val lock = Mutex()
 
-    suspend fun of(url: String?, seed: String): Int = sample(url, seed, thumbnail = false).colour
+    suspend fun of(
+        url: String?,
+        seed: String,
+    ): Int = sample(url, seed, thumbnail = false).colour
 
-    suspend fun sample(url: String?, seed: String, thumbnail: Boolean = true): Sample {
+    suspend fun sample(
+        url: String?,
+        seed: String,
+        thumbnail: Boolean = true,
+    ): Sample {
         if (url.isNullOrBlank()) return Sample(fallback(seed))
         // Library rows only use colour. Keep a single thumbnail for the current track.
         val key = if (thumbnail) "cover:$url" else url
-        lock.withLock {
-            if (thumbnail && android.os.SystemClock.elapsedRealtime() < (failedUntil[key] ?: 0L)) return Sample(fallback(seed))
-            cache[key]
-        }?.let { return it }
+        lock
+            .withLock {
+                if (thumbnail && android.os.SystemClock.elapsedRealtime() < (failedUntil[key] ?: 0L)) return Sample(fallback(seed))
+                cache[key]
+            }?.let { return it }
         val colour =
             runCatching {
                 val builder = ImageRequest.Builder(context)
-                val request = (if (thumbnail) builder.artworkColors(url) else builder.data(url))
-                    .allowHardware(false).build()
+                val request =
+                    (if (thumbnail) builder.artworkColors(url) else builder.data(url))
+                        .allowHardware(false)
+                        .build()
                 val result = imageLoader.execute(request) as? SuccessResult ?: return@runCatching Sample(fallback(seed))
                 val bitmap = result.image.toBitmap()
                 val sample = dominant(bitmap)
@@ -467,21 +489,31 @@ internal class ArtworkColours(
                 }
                 // Use the same artwork request and scoring as PlaybackViewModel.
                 runCatching {
-                    val swatches = PlayerColorExtractor.quantizePixels(pixels)
-                        .entries.sortedByDescending { it.value }.map { it.key }
+                    val swatches =
+                        PlayerColorExtractor
+                            .quantizePixels(pixels)
+                            .entries
+                            .sortedByDescending { it.value }
+                            .map { it.key }
                     val seedColor = selectArtworkSeedColor(bitmap.width, bitmap.height, bitmap::getPixel)
-                    val contrast = if (android.os.Build.VERSION.SDK_INT >= 34) {
-                        context.getSystemService(android.app.UiModeManager::class.java)?.contrast ?: 0f
-                    } else 0f
+                    val contrast =
+                        if (android.os.Build.VERSION.SDK_INT >= 34) {
+                            context.getSystemService(android.app.UiModeManager::class.java)?.contrast ?: 0f
+                        } else {
+                            0f
+                        }
                     val scheme = themeColorScheme(seedColor, true, Settings.shared.themePaletteStyle, contrast.toDouble())
-                    val roles = with(scheme) {
-                        listOf(surfaceContainer, onPrimary, secondaryContainer, onSecondaryContainer, onSurface)
-                            .map { WatchProtocol.rgb565(it.toArgb()) }
-                    }
-                    val palette = WatchProtocol.gradientColors(
-                        swatches, listOf(scheme.primary, scheme.tertiary, scheme.secondary, scheme.primaryContainer)
-                            .map { it.toArgb() },
-                    )
+                    val roles =
+                        with(scheme) {
+                            listOf(surfaceContainer, onPrimary, secondaryContainer, onSecondaryContainer, onSurface)
+                                .map { WatchProtocol.rgb565(it.toArgb()) }
+                        }
+                    val palette =
+                        WatchProtocol.gradientColors(
+                            swatches,
+                            listOf(scheme.primary, scheme.tertiary, scheme.secondary, scheme.primaryContainer)
+                                .map { it.toArgb() },
+                        )
                     Sample(WatchProtocol.rgb565(scheme.primary.toArgb()), palette, bytes, roles)
                 }.getOrElse { Sample(sample.colour, sample.rows, bytes) }
             }.getOrElse { Sample(fallback(seed)) }

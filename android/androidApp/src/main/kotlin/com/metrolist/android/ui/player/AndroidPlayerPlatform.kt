@@ -97,7 +97,8 @@ class AndroidPlayerPlatform(
 
     @Composable
     override fun PlaybackOutputButton(modifier: Modifier) {
-        com.metrolist.android.watch.WatchOutputButton(modifier)
+        com.metrolist.android.watch
+            .WatchOutputButton(modifier)
     }
 
     @Composable
