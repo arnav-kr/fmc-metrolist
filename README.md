@@ -10,16 +10,12 @@ play/pause, previous/next, the phone's volume and its queue, with the artwork's 
 
 <img src="apps/metrolist/shots/player.jpg" width="330" alt="The player on the watch: Photograph by Ed Sheeran, a paused glowing play button, Volume and Queue below">
 
-No account, sign-in, cookie, token, track URL or file path ever crosses the Bluetooth link — only titles, artists, one
-16-bit colour and the play state. The audio always plays on the phone; the watch is a remote with a library on it.
+The phone handles sign-in and music playback. The watch receives track information, artwork and controls over Bluetooth. Choose **Play on** to stream audio to the watch speaker.
 
 ## What you get
 
-- **A player that matches the record.** The sleeve's dominant colour glows behind the play button in concentric bands
-  (the watch's LVGL has no gradient), the same colour fills the progress ring, and the controls are see-through so the
-  glow reads through them. Long titles scroll round instead of being cut off.
-- **Skip, pause, resume from the wrist.** Previous / play-pause / next, plus the phone's own volume and queue: a capsule
-  that follows the phone's volume (drag it or turn the crown) and up to 20 queue entries you can jump to.
+- **Material You and Soft Focus.** Match the player to the album palette or use a blurred cover. The app menus have a separate colour setting.
+- **Playback controls.** Drag to seek, turn the crown for volume or jump to any of the first 20 songs in the queue.
 - **A library that is really yours.** The watch lists the categories the phone's Metrolist has content for, and opens
   downloads, playlists, albums and artists; empty shelves such as Quick picks stay off the watch. Picking a song
   starts a queue from there.

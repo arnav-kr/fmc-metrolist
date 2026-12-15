@@ -1767,6 +1767,10 @@ class PlayerConnection(
         musicService?.player?.setPlaybackSpeed(normalizedSpeed)
     }
 
+    internal fun setWatchOutput(enabled: Boolean) {
+        (musicService?.player as? ExoPlaybackPlayer)?.setWatchOutput(enabled)
+    }
+
     fun setVolumeFromRemote(volume: Float) {
         if (deferUntilConnected { setVolumeFromRemote(volume) }) return
         musicService?.player?.setVolume(volume)

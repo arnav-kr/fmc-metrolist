@@ -2,28 +2,16 @@
 
 Your Metrolist library on the watch: the categories the phone actually has content for, a list of songs for each, and
 a player that controls what the phone plays. Picking a song starts a queue from that song; the audio plays on the
-phone, or on the watch's own speaker once you pick the watch under **Output**. Empty shelves such as Quick picks stay off the watch until Metrolist has something to show there.
+phone, or on the watch's own speaker once you pick the watch under **Play on**. Empty shelves such as Quick picks stay off the watch until Metrolist has something to show there.
 
 The phone half is the open-source Metrolist app with the watch link added: download the APK from
 <https://github.com/krtkygpta/metrolist/releases/latest>, no Play Store and no account beyond your own YouTube Music.
 
 What lives in the app:
 
-- **Controller** — the phone's current track and its artist above the play button (a title too long for the row
-  scrolls round as a marquee), previous / play-pause / next around the centre, and a bottom row with Volume and Queue icons and an **Output**
-  pill. The sleeve's dominant colour glows behind it (concentric bands: the watch's LVGL has no gradient),
-  the phone sends that one 16-bit value with the track, and the progress ring takes it too. The controls carry Google's
-  Material Icons — play, pause, skip back, skip forward, volume and queue — drawn from bitmaps in the package, each on
-  a black control of its own so the glow reads around it. The volume button opens its own screen: a tall white vertical
-  slider, or the crown, steps the phone's own media volume through the watch's media keys, and the Back arrow sits in
-  the top-left corner. The Queue button opens the phone's queue (up to 20 songs, the playing one filled); tap an entry to jump to
-  it in the same queue, and the Back arrow in the top-left corner returns to the player.
-- **Output** — the pill under the player opens "Play on": this phone, the Bluetooth and wired earphones the phone
-  has, the Cast receivers Metrolist found, and the watch itself, with the one in use filled. Picking a row moves the
-  sound there. Picking the watch streams the song to the watch's speaker, the phone decoding and its own output muted;
-  the crown then sets the stream's level, and leaving the app stops it and puts the phone's volume back.
-- **Start screen** — Search, Metrolist and Controller, a stock focus list that scrolls round the screen with the crown
-  or a drag, the row in the middle of the face carrying the only plate; the arrow in the top-left corner leaves the app.
+- **Controller** — skip tracks, pause, seek or turn the crown for volume. Open Queue to jump to a song in the current queue (up to 20 entries).
+- **Play on** — choose the phone, an available output or the watch speaker. The phone sends audio while the watch player is active. Leaving the app stops the watch stream.
+- **Theme** — choose Material You or Soft Focus for the player. The menus can follow the phone colours or use a fixed accent.
 - **Widget** — long press its row in Apps → Add widget and a card left of the watch face shows the track the phone
   plays; a tap on the card opens the app. The card is written only when the track changes.
 - **Page** — long press its row in Apps → Add page and the player sits next to the watch face, a swipe away, with no

@@ -5,20 +5,19 @@
 
 package com.metrolist.android.watch
 
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
  * The phone's side of the watch's speaker: what the source audio is turned into before it goes over the app channel.
  *
- * The watch's loader plays 16-bit mono PCM at 8, 16, 24, 32 or 48 kHz and IMA ADPCM arrives as `M1a` blocks
- * (`docs/abi-1.4.md`, "Audio"). The stream goes over the link at 8 kHz - 6.1 KiB/s of ADPCM - because a real BLE link
- * carries about 0.68-0.78x of a 16 kHz ADPCM stream (`docs/speaker-tuning.md`), and the watch's own speaker is only
- * flat to 4 kHz. It also doubles the time a block fills the loader's 6 KiB queue with: 30 ms for one block, twelve
- * blocks of the queue, and the watch app's own ring in front of it.
+ * The watch app decodes `M1a` IMA ADPCM blocks to 16-bit mono PCM and writes them through the loader's audio API.
+ * The link rate is 8 kHz: 4,000 bytes/s of ADPCM codes, plus block headers, M1 framing and transport overhead.
+ * Each block contains 238 samples, or 29.75 ms at that rate.
  *
- * The shaping is the one `docs/speaker-tuning.md` measured on a real watch: a cut under ~160 Hz, a dip at 900 Hz, a
- * shelf off the top and a ceiling, so the stream does not drive the little driver into distortion.
+ * Leave the speaker's low-mid boost to the watch. Filter bass before encoding to reduce
+ * excursion and avoid driving the ADPCM limiter on bass-heavy tracks.
  *
  * Nothing here touches Android: the encoder, the resampler and the tuning are plain Kotlin, covered by host tests.
  */
@@ -61,12 +60,14 @@ internal object WatchAudioCodec {
                 diff = -diff
             }
             var s = step
-            for (bit in intArrayOf(4, 2, 1)) {
+            var bit = 4
+            while (bit > 0) {
                 if (diff >= s) {
                     code = code or bit
                     diff -= s
                 }
                 s = s shr 1
+                bit = bit shr 1
             }
             decode(code)
             return code
@@ -92,7 +93,7 @@ internal object WatchAudioCodec {
 
     /**
      * One block: predictor i16 LE, the index, then the codes, low nibble first. The block carries its own start state,
-     * so a lost frame costs its own 22 ms and not the stream.
+     * so each block decodes independently of earlier blocks (29.75 ms at 8 kHz).
      */
     fun block(
         encoder: Encoder,
@@ -176,7 +177,7 @@ internal class Biquad(
             return Biquad((1.0 + alpha * a) / a0, (-2.0 * cosw) / a0, (1.0 - alpha * a) / a0, (-2.0 * cosw) / a0, (1.0 - alpha / a) / a0)
         }
 
-        /** The 160 Hz cut the tuning uses: an RBJ high-pass, second order. */
+        /** The bass cut the tuning uses: an RBJ high-pass, second order. */
         fun highPass(
             rate: Int,
             hz: Double,
@@ -229,8 +230,7 @@ internal class WatchDownmixer(
     private val sourceRate: Int,
 ) {
     private val inputLowPass = Biquad.lowPass(sourceRate, 3_400.0)
-    private val cut = Biquad.highPass(sourceRate, 160.0)
-    private val body = Biquad.peak(sourceRate, 420.0, 6.0, 0.9)
+    private val cut = Biquad.highPass(sourceRate, 225.0)
     private val dip = Biquad.peak(sourceRate, 900.0, -5.0, 0.8)
     private val top = Biquad.highShelf(sourceRate, 2_800.0, -4.0)
     private val step = sourceRate.toDouble() / WatchAudioCodec.LINK_RATE
@@ -261,11 +261,15 @@ internal class WatchDownmixer(
             var s = mono
             for (b in inputLowPass) s = b.run(s)
             s = cut.run(s)
-            s = body.run(s)
             s = dip.run(s)
             s = top.run(s)
-            // What the driver cannot move: the ceiling the tuning measured before the amplifier's protection cuts in.
-            s = s * 0.5
+            // Lift quiet material by 3 dB. A soft knee keeps the old half-scale peak ceiling.
+            s *= 0.70710678
+            val excess = abs(s) - 12_288.0
+            if (excess > 0) {
+                val limited = 12_288.0 + 4_096.0 * excess / (4_096.0 + excess)
+                s = if (s < 0) -limited else limited
+            }
             if (!primed) {
                 previous = s
                 primed = true
